@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Trips Placement</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <meta name="color-scheme" content="light dark" />
+</head>
+<body>
+  <div class="bg">
+    <div class="bg-blob bg-1"></div>
+    <div class="bg-blob bg-2"></div>
+    <div class="bg-blob bg-3"></div>
+  </div>
+
+  <div class="hero-header">
+    <div class="hero-header-inner">
+      <h1 class="hero-title">Trips Placement</h1>
+      <img src="Images/Globe.png" alt="Globe" class="hero-image" />
+    </div>
+  </div>
+
+  <header class="container">
+    <!-- Clickable Stepper -->
+    <nav id="stepper" class="stepper" aria-label="Setup steps">
+      <button class="step" data-step="0" type="button" role="tab" aria-selected="true">1. Upload</button>
+      <button class="step" data-step="1" type="button" role="tab" aria-selected="false" aria-disabled="true">2. Settings</button>
+      <button class="step" data-step="2" type="button" role="tab" aria-selected="false" aria-disabled="true">3. Generate</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- STEP 0: UPLOAD -->
+    <section class="step-pane" data-step-pane="0" role="tabpanel" aria-labelledby="step-0">
+      <label class="upload-label">Student Preferences CSV</label>
+
+      <div class="drop-zone-wrapper">
+        <input type="file" id="studentsFile" accept=".csv" class="drop-zone-input" />
+        <label for="studentsFile" class="drop-zone">
+          <span class="drop-zone-text">Drag and drop CSV export from Google Sheet here, or <span class="drop-zone-link">click to browse</span></span>
+        </label>
+      </div>
+
+      <!-- CSV Status Section -->
+      <div id="csvPreview" class="csv-status" style="display: none;">
+        <div class="status-title">✓ Import Successful</div>
+        <div class="status-details"><span id="studentCount">0</span> students found · <span id="tripCount" class="clickable-trigger" role="button" tabindex="0">0</span> trips detected</div>
+      </div>
+
+      <div class="actions end">
+        <button id="toStep1" class="btn primary" disabled>Next: Settings</button>
+      </div>
+    </section>
+
+    <!-- STEP 1: SETTINGS -->
+    <section class="glass card step-pane" data-step-pane="1" role="tabpanel" aria-labelledby="step-1" style="display:none;">
+
+  <h3>Trip Capacities</h3>
+  <div class="cap-tools">
+    <input id="setAllValue" type="number" min="0" class="input compact" placeholder="Set all to…" />
+    <button id="setAllBtn" type="button" class="btn subtle">Set All</button>
+  </div>
+  <div id="capEditor" class="cap-editor"></div>
+
+  <div class="divider"></div>
+
+  <!-- Collapsible Separation Rules -->
+  <details class="separation-section" id="separationDetails">
+    <summary class="separation-toggle">
+      <span>Separation Rules (Optional)</span>
+      <span class="rule-count" id="ruleCountBadge"></span>
+    </summary>
+    
+    <div class="separation-content">
+      <p class="hint">Select 2 or more students who must <strong>not</strong> be on the same trip.</p>
+      
+      <div class="separation-builder-new">
+        <input type="text" id="sepSearchInput" class="input" placeholder="Search students…" aria-label="Search students" />
+        
+        <div class="student-checkbox-list" id="sepStudentList"></div>
+        
+        <div class="separation-actions">
+          <button id="addSeparationRule" class="btn subtle">Add Rule</button>
+          <button id="clearSepSelection" class="btn subtle">Clear Selection</button>
+        </div>
+      </div>
+
+      <div id="separationRulesList" class="separation-rules-list"></div>
+    </div>
+  </details>
+
+</section>
+
+<div class="container actions end step-pane" data-step-pane="1" style="display:none;">
+  <button id="toStep2" class="btn primary">Next: Generate</button>
+</div>
+
+    <!-- STEP 2: GENERATE & RESULTS -->
+    <section class="glass card step-pane" data-step-pane="2" role="tabpanel" aria-labelledby="step-2" style="display:none;">
+
+  <div class="actions wrap">
+    <button id="assignBtn" class="btn primary">Generate Assignments</button>
+    <button id="downloadBtn" class="btn subtle" disabled>Download Results CSV</button>
+  </div>
+
+  <div id="rosters"></div>
+
+  <div id="unplacedSection" class="unplaced-section" style="display:none;">
+    <div class="unplaced-header">Unplaced Students</div>
+    <div id="unplaced"></div>
+  </div>
+
+</section>
+
+<!-- Collapsible sections outside the card -->
+<div class="step-pane" data-step-pane="2" style="display:none;">
+  <details class="info-section">
+    <summary class="info-toggle">
+      <span>How placements work</span>
+    </summary>
+    <div class="info-content">
+      <ol>
+        <li><strong>Preference passes</strong>: The tool goes round-by-round through preferences (1st, then 2nd, then 3rd, and so on).</li>
+        <li><strong>Who can be considered</strong>: For a given trip and round, candidates are students who chose that trip at that preference level, aren't already placed, don't violate any separation rule for that trip, and the trip still has seats.</li>
+        <li><strong>Choosing among candidates</strong>: When a trip has more candidates than seats, it picks those that best keep its gender mix close to the overall class mix (to avoid skew). If options are basically equal, a <em>seed</em> value breaks the tie so different seeds can yield different valid outcomes.</li>
+        <li><strong>After preferences</strong>: Any unplaced students are assigned into trips with open seats that best preserve the mix and still respect separation rules.</li>
+        <li><strong>Manual moves</strong>: After generation you can move students between trips. Moves persist until you regenerate. Capacity and separation rules can be overridden from the move dialog if you explicitly allow it.</li>
+      </ol>
+    </div>
+  </details>
+
+  <details class="info-section">
+    <summary class="info-toggle">
+      <span>Preference Distribution Analysis</span>
+    </summary>
+    <div id="preferenceMatrix"></div>
+  </details>
+</div>
+  </main>
+
+  <footer class="app-footer" role="contentinfo" aria-label="Tool footer">
+    <p>This tool was designed for use by The Nueva School. Questions or feedback? Reach out to <a href="mailto:tstewart@nuevaschool.org">Trenton Stewart — tstewart@nuevaschool.org</a></p>
+  </footer>
+
+  <!-- Toast / Snackbar -->
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Move Student Modal -->
+  <div id="moveModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="moveModalTitle">
+      <h3 id="moveModalTitle"></h3>
+      
+      <!-- Student Preferences Section -->
+      <div class="student-preferences-section">
+        <h4 class="preferences-title">Student Preferences</h4>
+        <div id="modalStudentPreferences" class="preferences-list"></div>
+      </div>
+      
+      <p class="muted" id="moveModalStudent"></p>
+      <p class="muted" id="moveModalGender"></p>
+      <p class="muted" id="moveModalParticipation"></p>
+      <p class="muted" id="moveModalLeadership"></p>
+
+      <div class="modal-actions">
+        <button id="modalCancel" class="btn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trip List Modal -->
+  <div id="tripListModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tripListModalTitle">
+      <h3 id="tripListModalTitle">Detected Trips</h3>
+      <p class="muted">These are the trips that were found in your CSV file.</p>
+
+      <div class="trip-list-container">
+        <div id="tripListContent"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="tripListModalClose" class="btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Move Warning Modal (Overrides) -->
+  <div id="moveWarningModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="moveWarningModalTitle">
+      <h3 id="moveWarningModalTitle">Move Blocked</h3>
+      <p class="muted" id="moveWarningText"></p>
+      <div class="hint" id="moveWarningDetails">You can override one or both rules to proceed.</div>
+
+      <label class="label" style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+        <input type="checkbox" id="moveWarningOverrideCapacity" /> Allow capacity override
+      </label>
+      <label class="label" style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+        <input type="checkbox" id="moveWarningOverrideSeparation" /> Allow separation override
+      </label>
+
+      <div class="modal-actions">
+        <button id="moveWarningCancel" class="btn">Cancel</button>
+        <button id="moveWarningProceed" class="btn primary">Proceed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- First Choice Students Modal -->
+  <div id="firstChoiceModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="firstChoiceModalTitle">
+      <h3 id="firstChoiceModalTitle">Students Who Chose This Trip as Their First Preference</h3>
+      <p class="muted" id="firstChoiceModalTrip"></p>
+
+      <div class="student-list-container">
+        <div id="firstChoiceStudentList"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="firstChoiceModalClose" class="btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preference Level Students Modal -->
+  <div id="preferenceLevelModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="preferenceLevelModalTitle">
+      <h3 id="preferenceLevelModalTitle">Students Who Chose This Trip</h3>
+      <p class="muted" id="preferenceLevelModalDetails"></p>
+
+      <div class="student-list-container">
+        <div id="preferenceLevelStudentList"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="preferenceLevelModalClose" class="btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Participation Factors Modal -->
+  <div id="participationFactorsModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="participationFactorsModalTitle">
+      <h3 id="participationFactorsModalTitle">Participation Factors</h3>
+      <p class="muted" id="participationFactorsModalStudent"></p>
+
+      <div class="participation-factors-content">
+        <div id="participationFactorsText"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="participationFactorsModalClose" class="btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Student Leadership Modal -->
+  <div id="studentLeadershipModalOverlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="studentLeadershipModalTitle">
+      <h3 id="studentLeadershipModalTitle">Leadership Interest</h3>
+      <p class="muted" id="studentLeadershipModalStudent"></p>
+
+      <div class="leadership-interest-content">
+        <div id="studentLeadershipText"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="studentLeadershipModalClose" class="btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
